@@ -4,6 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Corporate Document Generator — Invoice, Cek & Kuitansi</title>
+  <meta name="description" content="Buat Invoice, Cek, dan Kuitansi korporat dengan preview live dan ekspor gambar PNG/JPG resolusi tinggi." />
+
+  <!-- Link preview (WhatsApp, Telegram, Facebook, LinkedIn, X/Twitter) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="DOC STUDIO" />
+  <meta property="og:locale" content="id_ID" />
+  <meta property="og:url" content="https://invoice-ch.netlify.app/" />
+  <meta property="og:title" content="Invoice, Cek & Kuitansi Generator — DOC STUDIO" />
+  <meta property="og:description" content="Buat dokumen keuangan korporat dengan preview live dan ekspor gambar PNG/JPG resolusi tinggi." />
+  <meta property="og:image" content="https://invoice-ch.netlify.app/og-image.png" />
+  <meta property="og:image:secure_url" content="https://invoice-ch.netlify.app/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Pratinjau DOC STUDIO: generator Invoice, Cek, dan Kuitansi" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Invoice, Cek & Kuitansi Generator — DOC STUDIO" />
+  <meta name="twitter:description" content="Buat dokumen keuangan korporat dengan preview live dan ekspor gambar PNG/JPG resolusi tinggi." />
+  <meta name="twitter:image" content="https://invoice-ch.netlify.app/og-image.png" />
+  <meta name="theme-color" content="#000000" />
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -1179,6 +1199,10 @@
             <li>Klik <strong>Deploy &rarr; New deployment</strong> &rarr; pilih <strong>Web app</strong> (<em>Execute as</em>: <strong>Me</strong>, <em>Who has access</em>: <strong>Anyone</strong>).</li>
             <li>Salin <strong>Web app URL</strong> yang dihasilkan lalu tempel pada kolom di atas.</li>
           </ol>
+          <p class="p-2.5 rounded-lg bg-gray-100 border border-gray-200 text-gray-700 leading-relaxed">
+            <strong>Gambar dokumen</strong> otomatis disimpan ke folder Google Drive <strong>"Doc Studio Exports"</strong>, lalu link &amp; thumbnail-nya masuk ke kolom <em>Image Link</em> dan <em>Image Preview</em>. Saat deploy, izinkan akses <strong>Google Drive</strong>.
+            <br />Sudah pakai skrip versi lama? Ganti kodenya dengan skrip di bawah, lalu klik <strong>Deploy &rarr; Manage deployments &rarr; Edit &rarr; Version: New version &rarr; Deploy</strong>. URL tetap sama.
+          </p>
         </div>
 
         <div class="space-y-2">
@@ -1188,19 +1212,32 @@
               <span>Copy Script</span>
             </button>
           </div>
-          <pre id="apps-script-code" class="p-3.5 rounded-lg bg-gray-900 text-gray-100 font-mono-num text-[11px] overflow-x-auto leading-relaxed select-all">function doPost(e) {
+          <pre id="apps-script-code" class="p-3.5 rounded-lg bg-gray-900 text-gray-100 font-mono-num text-[11px] overflow-x-auto leading-relaxed select-all">// Folder Google Drive tempat gambar dokumen disimpan
+var IMAGE_FOLDER_NAME = "Doc Studio Exports";
+
+var HEADERS = [
+  "Timestamp", "Document Type", "Document No", "Date",
+  "Issuer Company", "Counterparty", "Currency",
+  "Total Amount", "Status", "Details",
+  "Image Link", "Image Preview"
+];
+
+function doPost(e) {
   try {
     var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
     var data = JSON.parse(e.postData.contents);
 
-    if (sheet.getLastRow() === 0) {
-      var headers = [
-        "Timestamp", "Document Type", "Document No", "Date",
-        "Issuer Company", "Counterparty", "Currency",
-        "Total Amount", "Status", "Details"
-      ];
-      sheet.appendRow(headers);
-      sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold");
+    // Tulis / lengkapi header (juga untuk sheet lama yang belum punya kolom gambar)
+    if (sheet.getLastRow() === 0 || sheet.getRange(1, 11).getValue() === "") {
+      sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight("bold");
+    }
+
+    var imageUrl = "";
+    var imageFormula = "";
+    if (data.imageBase64) {
+      var file = saveImageToDrive(data);
+      imageUrl = file.getUrl();
+      imageFormula = '=IMAGE("https://drive.google.com/thumbnail?id=' + file.getId() + '&amp;sz=w800")';
     }
 
     sheet.appendRow([
@@ -1213,17 +1250,41 @@
       data.currency || "IDR",
       data.totalAmount || 0,
       data.status || "",
-      data.details || ""
+      data.details || "",
+      imageUrl,
+      imageFormula
     ]);
 
+    if (imageFormula) {
+      sheet.setRowHeight(sheet.getLastRow(), 160);
+      sheet.setColumnWidth(12, 140);
+    }
+
     return ContentService
-      .createTextOutput(JSON.stringify({ status: "success" }))
+      .createTextOutput(JSON.stringify({ status: "success", imageUrl: imageUrl }))
       .setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return ContentService
       .createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
       .setMimeType(ContentService.MimeType.JSON);
   }
+}
+
+function saveImageToDrive(data) {
+  var folders = DriveApp.getFoldersByName(IMAGE_FOLDER_NAME);
+  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(IMAGE_FOLDER_NAME);
+  var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyyMMdd-HHmmss");
+  var name = stamp + "_" + (data.imageFileName || "document.jpg");
+  var bytes = Utilities.base64Decode(data.imageBase64);
+  var blob = Utilities.newBlob(bytes, data.imageMimeType || "image/jpeg", name);
+  var file = folder.createFile(blob);
+  try {
+    // Supaya thumbnail bisa tampil di sel (=IMAGE)
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (shareErr) {
+    // Beberapa akun Google Workspace melarang link publik; link file tetap tersimpan.
+  }
+  return file;
 }</pre>
         </div>
       </div>
@@ -2196,30 +2257,27 @@
     // =====================================================================
     // HIGH-RES PNG & JPG EXPORT (HTML2CANVAS)
     // =====================================================================
-    async function exportDocumentImage(format) {
-      if (typeof html2canvas === 'undefined') {
-        showToast('Library html2canvas sedang dimuat. Silakan coba sesaat lagi.');
-        return;
-      }
+    const DOC_SHEET_MAP = {
+      invoice: { id: 'sheet-invoice', width: 794, prefix: 'Invoice' },
+      cheque: { id: 'sheet-cheque', width: 840, prefix: 'Cek' },
+      receipt: { id: 'sheet-receipt', width: 820, prefix: 'Kuitansi' }
+    };
 
-      const type = state.activeDocType || 'invoice';
-      const sheetMap = {
-        invoice: { id: 'sheet-invoice', width: 794, prefix: 'Invoice', num: state.invoiceNumber },
-        cheque: { id: 'sheet-cheque', width: 840, prefix: 'Cek', num: state.chequeNumber },
-        receipt: { id: 'sheet-receipt', width: 820, prefix: 'Kuitansi', num: state.receiptNumber }
-      };
-      const target = sheetMap[type];
-      const isJpg = format === 'jpg';
+    function getDocNumber(type) {
+      if (type === 'cheque') return state.chequeNumber;
+      if (type === 'receipt') return state.receiptNumber;
+      return state.invoiceNumber;
+    }
 
-      const btnPng = document.getElementById('btn-download-png');
-      const btnJpg = document.getElementById('btn-download-jpg');
-      const activeLabel = document.getElementById(isJpg ? 'label-download-jpg' : 'label-download-png');
-      const origText = activeLabel.textContent;
+    function buildDocFileName(type, ext) {
+      const target = DOC_SHEET_MAP[type];
+      const safeNum = String(getDocNumber(type) || 'Draft').trim().replace(/[\/\\?%*:|"<>]/g, '-').replace(/\s+/g, '_');
+      return `${target.prefix}-${safeNum}.${ext}`;
+    }
 
-      btnPng.disabled = true;
-      btnJpg.disabled = true;
-      activeLabel.textContent = '...';
-
+    // Renders the active document sheet off-screen and returns a canvas.
+    async function renderDocumentCanvas(type, scale) {
+      const target = DOC_SHEET_MAP[type];
       const originalPaper = document.getElementById(target.id);
       const offscreenHost = document.createElement('div');
       offscreenHost.style.position = 'fixed';
@@ -2241,8 +2299,8 @@
 
       try {
         await new Promise((r) => setTimeout(r, 120));
-        const canvas = await html2canvas(cloned, {
-          scale: 2.5,
+        return await html2canvas(cloned, {
+          scale,
           useCORS: true,
           allowTaint: false,
           backgroundColor: '#FFFFFF',
@@ -2250,12 +2308,36 @@
           windowWidth: target.width,
           logging: false
         });
+      } finally {
+        document.body.removeChild(offscreenHost);
+      }
+    }
 
+    async function exportDocumentImage(format) {
+      if (typeof html2canvas === 'undefined') {
+        showToast('Library html2canvas sedang dimuat. Silakan coba sesaat lagi.');
+        return;
+      }
+
+      const type = state.activeDocType || 'invoice';
+      const target = DOC_SHEET_MAP[type];
+      const isJpg = format === 'jpg';
+
+      const btnPng = document.getElementById('btn-download-png');
+      const btnJpg = document.getElementById('btn-download-jpg');
+      const activeLabel = document.getElementById(isJpg ? 'label-download-jpg' : 'label-download-png');
+      const origText = activeLabel.textContent;
+
+      btnPng.disabled = true;
+      btnJpg.disabled = true;
+      activeLabel.textContent = '...';
+
+      try {
+        const canvas = await renderDocumentCanvas(type, 2.5);
         const dataUrl = canvas.toDataURL(isJpg ? 'image/jpeg' : 'image/png', isJpg ? 0.95 : 1.0);
-        const safeNum = String(target.num || 'Draft').trim().replace(/[\/\\?%*:|"<>]/g, '-').replace(/\s+/g, '_');
 
         const link = document.createElement('a');
-        link.download = `${target.prefix}-${safeNum}.${isJpg ? 'jpg' : 'png'}`;
+        link.download = buildDocFileName(type, isJpg ? 'jpg' : 'png');
         link.href = dataUrl;
         document.body.appendChild(link);
         link.click();
@@ -2266,7 +2348,6 @@
         console.error('Export error:', err);
         showToast('Gagal mengekspor gambar. Jika logo memakai URL eksternal, coba upload gambar langsung.');
       } finally {
-        document.body.removeChild(offscreenHost);
         btnPng.disabled = false;
         btnJpg.disabled = false;
         activeLabel.textContent = origText;
@@ -2392,6 +2473,21 @@
         };
       }
 
+      // Attach a rendered image of the document so the Apps Script can save it to Drive.
+      let imageAttached = false;
+      if (typeof html2canvas !== 'undefined') {
+        try {
+          const canvas = await renderDocumentCanvas(type, 1.5);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+          payload.imageBase64 = dataUrl.split(',')[1];
+          payload.imageMimeType = 'image/jpeg';
+          payload.imageFileName = buildDocFileName(type, 'jpg');
+          imageAttached = true;
+        } catch (err) {
+          console.error('Image render for Sheets failed:', err);
+        }
+      }
+
       try {
         await fetch(webhookUrl, {
           method: 'POST',
@@ -2399,7 +2495,9 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(payload)
         });
-        showToast(`Data ${payload.docType} (${payload.docNumber}) terkirim ke Google Sheets!`);
+        showToast(imageAttached
+          ? `Data & gambar ${payload.docType} (${payload.docNumber}) terkirim ke Google Sheets!`
+          : `Data ${payload.docType} (${payload.docNumber}) terkirim, tetapi gambar gagal dibuat. Jika logo memakai URL eksternal, coba upload gambar langsung.`);
       } catch (err) {
         console.error(err);
         showToast('Gagal mengirim ke Google Sheets.');
