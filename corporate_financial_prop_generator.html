@@ -1347,6 +1347,24 @@ function saveImageToDrive(data) {
       SHEETS_URL: 'corp_multi_doc_sheets_url_v2'
     };
 
+    // Units are stored by their Indonesian key; English is [singular, plural].
+    const ITEM_UNITS = {
+      unit: ['unit', 'units'],
+      paket: ['package', 'packages'],
+      bulan: ['month', 'months'],
+      pcs: ['pc', 'pcs'],
+      jam: ['hour', 'hours'],
+      hari: ['day', 'days'],
+      malam: ['night', 'nights'],
+      set: ['set', 'sets']
+    };
+
+    function formatUnit(unit, qty) {
+      const en = Object.hasOwn(ITEM_UNITS, unit) ? ITEM_UNITS[unit] : null;
+      if (state.docLanguage !== 'EN' || !en) return unit || '';
+      return Number(qty) === 1 ? en[0] : en[1];
+    }
+
     const DOC_LABELS = {
       ID: {
         docTitle: 'INVOICE',
@@ -1607,6 +1625,7 @@ function saveImageToDrive(data) {
         btnEn.className = 'py-1.5 text-xs font-semibold rounded-md bg-black text-white transition';
         btnId.className = 'py-1.5 text-xs font-medium rounded-md text-gray-600 hover:text-black transition';
       }
+      renderLineItemsEditor();
       persistState();
       renderPreview();
     }
@@ -1905,7 +1924,7 @@ function saveImageToDrive(data) {
             <div class="col-span-3">
               <label class="block text-[10px] text-gray-500 mb-0.5">Satuan</label>
               <select onchange="updateLineItem(${index}, 'unit', this.value)" class="w-full px-2 py-1.5 text-xs bg-white border border-gray-300 rounded-lg focus:outline-none focus:border-black">
-                ${['unit', 'paket', 'bulan', 'pcs', 'jam', 'hari', 'malam', 'set'].map((u) => `<option value="${u}" ${item.unit === u ? 'selected' : ''}>${u}</option>`).join('')}
+                ${Object.keys(ITEM_UNITS).map((u) => `<option value="${u}" ${item.unit === u ? 'selected' : ''}>${formatUnit(u, 1)}</option>`).join('')}
               </select>
             </div>
             <div class="col-span-6">
@@ -2115,7 +2134,7 @@ function saveImageToDrive(data) {
             <p class="font-semibold text-black">${escapeHtml(item.name || '-')}</p>
             ${item.note ? `<p class="text-[11px] text-gray-500 mt-0.5 leading-snug">${escapeHtml(item.note)}</p>` : ''}
           </td>
-          <td class="py-3 px-3 text-right font-mono-num text-gray-800 align-top whitespace-nowrap">${item.qty} <span class="text-[10px] text-gray-500">${escapeHtml(item.unit || '')}</span></td>
+          <td class="py-3 px-3 text-right font-mono-num text-gray-800 align-top whitespace-nowrap">${item.qty} <span class="text-[10px] text-gray-500">${escapeHtml(formatUnit(item.unit, item.qty))}</span></td>
           <td class="py-3 px-3 text-right font-mono-num text-gray-800 align-top whitespace-nowrap">${formatMoney(item.price, curr)}</td>
           <td class="py-3 px-3 text-right font-mono-num font-semibold text-black align-top whitespace-nowrap">${formatMoney(rowTotal, curr)}</td>
         `;
@@ -2445,7 +2464,7 @@ function saveImageToDrive(data) {
           currency: state.currency,
           totalAmount: totals.grandTotal,
           status: state.status,
-          details: state.items.map((it) => `${it.name} (${it.qty} ${it.unit})`).join('; ')
+          details: state.items.map((it) => `${it.name} (${it.qty} ${formatUnit(it.unit, it.qty)})`).join('; ')
         };
       } else if (type === 'cheque') {
         payload = {
