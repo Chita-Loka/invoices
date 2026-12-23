@@ -1905,7 +1905,7 @@ function saveImageToDrive(data) {
             <div class="col-span-3">
               <label class="block text-[10px] text-gray-500 mb-0.5">Satuan</label>
               <select onchange="updateLineItem(${index}, 'unit', this.value)" class="w-full px-2 py-1.5 text-xs bg-white border border-gray-300 rounded-lg focus:outline-none focus:border-black">
-                ${['unit', 'paket', 'bulan', 'pcs', 'jam', 'hari', 'set'].map((u) => `<option value="${u}" ${item.unit === u ? 'selected' : ''}>${u}</option>`).join('')}
+                ${['unit', 'paket', 'bulan', 'pcs', 'jam', 'hari', 'malam', 'set'].map((u) => `<option value="${u}" ${item.unit === u ? 'selected' : ''}>${u}</option>`).join('')}
               </select>
             </div>
             <div class="col-span-6">
